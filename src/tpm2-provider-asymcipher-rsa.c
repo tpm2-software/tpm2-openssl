@@ -29,6 +29,8 @@ struct tpm2_rsa_asymcipher_ctx_st {
     unsigned int client_version;
     unsigned int alt_version;
     TPM2_PKEY *pkey;
+    /* the last ciphertext and its plaintext */
+    TPM2B_PUBLIC_KEY_RSA cipher;
     TPM2B_PUBLIC_KEY_RSA *message;
 };
 
@@ -56,6 +58,14 @@ static void
     return actx;
 }
 
+/* forget the plaintext of an earlier operation */
+static void
+drop_message(TPM2_RSA_ASYMCIPHER_CTX *actx)
+{
+    cleanse_free(actx->message, sizeof(TPM2B_PUBLIC_KEY_RSA));
+    actx->message = NULL;
+}
+
 static int
 rsa_asymcipher_decrypt_init(void *ctx, void *provkey, const OSSL_PARAM params[])
 {
@@ -63,6 +73,7 @@ rsa_asymcipher_decrypt_init(void *ctx, void *provkey, const OSSL_PARAM params[])
 
     DBG("DECRYPT INIT\n");
     actx->pkey = provkey;
+    drop_message(actx);
 
     return rsa_asymcipher_set_ctx_params(actx, params);
 }
@@ -89,6 +100,7 @@ decrypt_message(TPM2_RSA_ASYMCIPHER_CTX *actx,
     tpm2_semaphore_unlock(actx->esys_lock);
     TPM2_CHECK_RC(actx->core, r, TPM2_ERR_CANNOT_DECRYPT, return 0);
 
+    actx->cipher = cipher;
     return 1;
 }
 
@@ -99,6 +111,12 @@ rsa_asymcipher_decrypt(void *ctx, unsigned char *out, size_t *outlen,
     TPM2_RSA_ASYMCIPHER_CTX *actx = ctx;
 
     DBG("DECRYPT\n");
+    /* the plaintext is kept for the second call (output length, then data),
+     * but it belongs only to the ciphertext it was computed from */
+    if (actx->message != NULL
+            && (actx->cipher.size != inlen
+                || memcmp(actx->cipher.buffer, in, inlen) != 0))
+        drop_message(actx);
     if (!actx->message && !decrypt_message(actx, in, inlen))
         return 0;
 
@@ -120,7 +138,7 @@ rsa_asymcipher_freectx(void *ctx)
     if (actx == NULL)
         return;
 
-    cleanse_free(actx->message, sizeof(TPM2B_PUBLIC_KEY_RSA));
+    drop_message(actx);
     OPENSSL_clear_free(actx, sizeof(TPM2_RSA_ASYMCIPHER_CTX));
 }
 
@@ -133,6 +151,9 @@ rsa_asymcipher_set_ctx_params(void *ctx, const OSSL_PARAM params[])
     if (params == NULL)
         return 1;
     TRACE_PARAMS("DECRYPT SET_CTX_PARAMS", params);
+
+    /* the padding and the digest change the result of the same ciphertext */
+    drop_message(actx);
 
     p = OSSL_PARAM_locate_const(params, OSSL_ASYM_CIPHER_PARAM_PAD_MODE);
     if (p != NULL) {

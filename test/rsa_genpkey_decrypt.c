@@ -16,11 +16,13 @@ int main()
     EVP_PKEY_CTX *impctx = NULL, *encctx = NULL, *decctx = NULL;
     BIGNUM *exp = NULL;
 
-    size_t enclen, declen;
+    size_t enclen, declen, enclen2, declen2, declen3;
     unsigned char *encout = NULL, *decout = NULL;
+    unsigned char *encout2 = NULL, *decout2 = NULL;
     int ret = 1;
 
     const char* message = "Sabai Sabai";
+    const char* message2 = "Mai pen rai";
 
     if ((defprov = OSSL_PROVIDER_load(NULL, "default")) == NULL)
         goto error;
@@ -88,16 +90,52 @@ int main()
         goto error;
 
     /* check the message was decoded correctly */
-    if (declen == strlen(message) && memcmp(decout, message, declen) == 0)
+    if (declen != strlen(message) || memcmp(decout, message, declen) != 0) {
+        fprintf(stderr, "Decoding failed");
+        goto error;
+    }
+
+    /* the same contexts must also handle a different message */
+    enclen2 = enclen;
+    if (!(encout2 = OPENSSL_malloc(enclen2)))
+        goto error;
+
+    if (EVP_PKEY_encrypt(encctx, encout2, &enclen2, (const unsigned char *)message2, strlen(message2)) <= 0)
+        goto error;
+
+    if (EVP_PKEY_decrypt(decctx, NULL, &declen2, encout2, enclen2) <= 0)
+        goto error;
+
+    if (!(decout2 = OPENSSL_malloc(declen2)))
+        goto error;
+
+    if (EVP_PKEY_decrypt(decctx, decout2, &declen2, encout2, enclen2) <= 0)
+        goto error;
+
+    if (declen2 != strlen(message2) || memcmp(decout2, message2, declen2) != 0) {
+        fprintf(stderr, "Decoding of the second message failed");
+        goto error;
+    }
+
+    /* the same ciphertext without the padding is not the same plaintext */
+    if (EVP_PKEY_CTX_set_rsa_padding(decctx, RSA_NO_PADDING) <= 0)
+        goto error;
+
+    if (EVP_PKEY_decrypt(decctx, NULL, &declen3, encout2, enclen2) <= 0)
+        goto error;
+
+    if (declen3 > strlen(message2))
         ret = 0; /* success */
     else
-        fprintf(stderr, "Decoding failed");
+        fprintf(stderr, "Decoding with a changed padding failed");
 
 error:
     ERR_print_errors_fp(stderr);
 
     BN_free(exp);
 
+    OPENSSL_free(decout2);
+    OPENSSL_free(encout2);
     OPENSSL_free(decout);
     OPENSSL_free(encout);
     EVP_PKEY_CTX_free(decctx);
