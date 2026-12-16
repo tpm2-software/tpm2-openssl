@@ -161,6 +161,15 @@ rsa_signature_scheme_init(TPM2_SIGNATURE_CTX *sctx, const char *mdname)
 }
 
 static int
+rsa_signature_scheme_reinit(TPM2_SIGNATURE_CTX *sctx)
+{
+    if (sctx->pkey == NULL)
+        return 0;
+    tpm2_hash_sequence_flush((TPM2_HASH_SEQUENCE *)sctx);
+    return ensure_key_loaded(sctx->pkey);
+}
+
+static int
 ecdsa_signature_scheme_init(TPM2_SIGNATURE_CTX *sctx, const char *mdname)
 {
     /* determine hash algorithm */
@@ -184,6 +193,15 @@ ecdsa_signature_scheme_init(TPM2_SIGNATURE_CTX *sctx, const char *mdname)
     if (sctx->signScheme.details.any.hashAlg == TPM2_ALG_NULL)
         sctx->signScheme.details.any.hashAlg = sctx->hashSequence.algorithm;
 
+    return ensure_key_loaded(sctx->pkey);
+}
+
+static int
+ecdsa_signature_scheme_reinit(TPM2_SIGNATURE_CTX *sctx)
+{
+    if (sctx->pkey == NULL)
+        return 0;
+    tpm2_hash_sequence_flush((TPM2_HASH_SEQUENCE *)sctx);
     return ensure_key_loaded(sctx->pkey);
 }
 
@@ -375,11 +393,14 @@ tpm2_rsa_signature_digest_init(void *ctx, const char *mdname, void *provkey,
 {
     TPM2_SIGNATURE_CTX *sctx = ctx;
 
-    DBG("SIGN DIGEST_INIT rsa MD=%s\n", mdname);
-    sctx->pkey = provkey;
+    DBG("SIGN DIGEST_INIT rsa MD=%s\n", provkey ? mdname : "ignored (reinitialize)");
+    if (provkey) {
+        sctx->pkey = provkey;
 
-    return (tpm2_rsa_signature_set_ctx_params(sctx, params)
-        && rsa_signature_scheme_init(sctx, mdname));
+        return (tpm2_rsa_signature_set_ctx_params(sctx, params)
+            && rsa_signature_scheme_init(sctx, mdname));
+    }
+    return rsa_signature_scheme_reinit(sctx);
 }
 
 static int
@@ -388,11 +409,14 @@ tpm2_ecdsa_signature_digest_init(void *ctx, const char *mdname, void *provkey,
 {
     TPM2_SIGNATURE_CTX *sctx = ctx;
 
-    DBG("SIGN DIGEST_INIT ecdsa MD=%s\n", mdname);
-    sctx->pkey = provkey;
+    DBG("SIGN DIGEST_INIT ecdsa MD=%s\n", provkey ? mdname : "ignored (reinitialize)");
+    if (provkey) {
+        sctx->pkey = provkey;
 
-    return (tpm2_ecdsa_signature_set_ctx_params(sctx, params)
-        && ecdsa_signature_scheme_init(sctx, mdname));
+        return (tpm2_ecdsa_signature_set_ctx_params(sctx, params)
+            && ecdsa_signature_scheme_init(sctx, mdname));
+    }
+    return ecdsa_signature_scheme_reinit(sctx);
 }
 
 static int
