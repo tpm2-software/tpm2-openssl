@@ -92,6 +92,13 @@ test_rsa_genpkey_decrypt_CFLAGS = $(COMMON_CFLAGS)
 test_rsa_genpkey_decrypt_LDADD = $(CRYPTO_LIBS)
 test_rsa_genpkey_decrypt_LDFLAGS = $(COMMON_LDFLAGS)
 
+check_PROGRAMS += test/mdctx_reinit
+test_mdctx_reinit_SOURCES = test/mdctx_reinit.c
+test_mdctx_reinit_CFLAGS = $(COMMON_CFLAGS)
+test_mdctx_reinit_LDADD = $(CRYPTO_LIBS)
+test_mdctx_reinit_LDFLAGS = $(COMMON_LDFLAGS)
+
+
 TESTS = $(TESTS_SHELL) $(check_PROGRAMS)
 
 TESTS_SHELL = test/list.sh \
