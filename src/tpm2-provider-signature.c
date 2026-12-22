@@ -157,6 +157,18 @@ rsa_signature_scheme_init(TPM2_SIGNATURE_CTX *sctx, const char *mdname)
     if (sctx->signScheme.details.any.hashAlg == TPM2_ALG_NULL)
         sctx->signScheme.details.any.hashAlg = sctx->hashSequence.algorithm;
 
+    /*
+     * A key associated with a scheme can only sign with exactly that hash.
+     * Reject it here, so that callers probing for supported digests
+     * can pick another one.
+     */
+    if (sctx->pkey && TPM2_PKEY_RSA_SCHEME(sctx->pkey) != TPM2_ALG_NULL
+            && TPM2_PKEY_RSA_HASH(sctx->pkey) != TPM2_ALG_NULL
+            && TPM2_PKEY_RSA_HASH(sctx->pkey) != sctx->signScheme.details.any.hashAlg) {
+        DBG("SIGN digest does not match the hash of the key\n");
+        TPM2_ERROR_raise(sctx->core, TPM2_ERR_CANNOT_SIGN);
+        return 0;
+    }
     return ensure_key_loaded(sctx->pkey);
 }
 

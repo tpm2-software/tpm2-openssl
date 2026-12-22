@@ -116,6 +116,7 @@ TESTS_SHELL = test/list.sh \
               test/rsa_createak_x509_csr.sh \
               test/rsapss_genpkey_sign_rawin.sh \
               test/rsapss_createak_tls_server.sh \
+              test/rsapss_genpkey_mtls_client.sh \
               test/rsa_pki/rsa_pki.sh \
               test/ec_genpkey_check.sh \
               test/ec_genpkey_check_handle.sh \
